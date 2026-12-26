@@ -20,6 +20,10 @@
   const FIT_MAX = B.FIT_MAX || 1.0;
   // v2.51.2 — لوحة الرسم تتوسّع مع المحتوى: 2800×1450 حد أدنى فقط، لا حد أقصى.
   let boardW = CANVAS_W, boardH = CANVAS_H;
+  // v2.51.4 — أصل أفقي للعالم: يسمح بإحداثيات pos_x سالبة (سحب لليسار بلا حد)
+  // مع بقاء left في DOM موجبًا. originX = إحداثي العالم عند الحافة اليسرى للوحة.
+  let worldOriginX = 0;
+  const EDGE_PAD = B.BOARD_EDGE_PAD || 240;
   let zoomLevel = 1.0;
 
 
@@ -137,6 +141,10 @@
     //   • الجهاز له location_id ⇒ لا يظهر أبدًا ككرت مستقل (يظهر فقط جوه بطاقة مبنىه).
     //   • الجهاز بلا location_id ⇒ لا يظهر أبدًا (يُدار من تبويب الأجهزة).
     const pl = nodes.filter((n) => n.type === 'location' && n.pos_x != null);
+    // v2.51.4 — نوسّع الأصل لليسار إذا فيه بطاقة عند/قبل الحافة، حتى تفضل ظاهرة.
+    let minWorldX = 0;
+    for (const n of pl) minWorldX = Math.min(minWorldX, Number(n.pos_x) || 0);
+    worldOriginX = Math.min(worldOriginX, minWorldX - EDGE_PAD);
     canvas.innerHTML = pl.map((n) => {
       const si = statusInfo(n);
       const isLoc = n.type === 'location';
@@ -161,7 +169,7 @@
         + '<div class="t-ip">' + meta + '</div>'
         + '<div class="t-parent-row">' + T('topo.connectsViaChain', 'متصل عبر (السلسلة): ') + '<select class="t-parent" data-id="' + esc(n.id) + '">' + opts + '</select></div>';
       if (!isLoc) {
-        return '<div class="t-card ' + si.cls + '" data-id="' + esc(n.id) + '" style="left:' + n.pos_x + 'px; top:' + n.pos_y + 'px">'
+        return '<div class="t-card ' + si.cls + '" data-id="' + esc(n.id) + '" style="left:' + (n.pos_x - worldOriginX) + 'px; top:' + n.pos_y + 'px">'
           + head + '</div>';
       }
       // v2.8.3 — بطاقة المبنى بنفس شكل كارت خريطة المواقع: مصمتة + ترويسة بعدادات
@@ -189,7 +197,7 @@
           + '<span class="t-inner-st">' + ksi.st + '</span>'
           + '</div>';
       }).join('');
-      return '<div class="t-card location maploc ' + borderCls + '" data-id="' + esc(n.id) + '" style="left:' + n.pos_x + 'px; top:' + n.pos_y + 'px">'
+      return '<div class="t-card location maploc ' + borderCls + '" data-id="' + esc(n.id) + '" style="left:' + (n.pos_x - worldOriginX) + 'px; top:' + n.pos_y + 'px">'
         + '<div class="maploc-head">'
         + '<b class="maploc-nm">' + esc(n.name) + '</b>'
         + counters
@@ -214,13 +222,16 @@
     dirtyEl.classList.toggle('hidden', !dirty);
   }
 
+  function domX(n) { return (Number(n.pos_x) || 0) - worldOriginX; }
+  function domY(n) { return Number(n.pos_y) || 0; }
+
   function center(n) {
-    return { x: (n.pos_x || 0) + CARD_W / 2, y: (n.pos_y || 0) + CARD_H / 2 };
+    return { x: domX(n) + CARD_W / 2, y: domY(n) + CARD_H / 2 };
   }
 
   // v2.8.4 — ارتكاز بطاقة المبنى: عرض 320px + منتصف الترويسة (~17px). مشترك مع NOC.
   function locAnchor(n) {
-    return { x: (n.pos_x || 0) + LOC_W / 2, y: (n.pos_y || 0) + LOC_HEAD_H };
+    return { x: domX(n) + LOC_W / 2, y: domY(n) + LOC_HEAD_H };
   }
 
   function drawLinks() {
@@ -252,12 +263,13 @@
     for (const loc of placed()) {
       if (loc.type !== 'location') continue;
       const kids = locChildren(loc.location_id);
-      const headY = loc.pos_y + 22; // منتصف الترويسة تقريبًا
-      const headX = loc.pos_x + 40;
+      const lx = domX(loc), ly = domY(loc);
+      const headY = ly + 22; // منتصف الترويسة تقريبًا
+      const headX = lx + 40;
       kids.forEach((k, i) => {
-        const rowY = loc.pos_y + 108 + i * 32;
+        const rowY = ly + 108 + i * 32;
         const color = k.status === 'offline' ? '#ef4444' : k.status === 'paused' ? '#94a3b8' : '#22c55e';
-        h += '<line x1="' + headX + '" y1="' + headY + '" x2="' + (loc.pos_x + 10) + '" y2="' + (rowY + 10) + '" stroke="' + color + '" stroke-width="1.5" opacity="0.45" />';
+        h += '<line x1="' + headX + '" y1="' + headY + '" x2="' + (lx + 10) + '" y2="' + (rowY + 10) + '" stroke="' + color + '" stroke-width="1.5" opacity="0.45" />';
       });
     }
     svg.innerHTML = h;
@@ -289,12 +301,23 @@
     const rect = canvas.getBoundingClientRect();
     let x = (e.clientX - rect.left) / zoomLevel - drag.offX;
     let y = (e.clientY - rect.top) / zoomLevel - drag.offY;
-    x = Math.max(0, x);
     y = Math.max(0, y);
-    drag.card.style.left = Math.round(x) + 'px';
-    drag.card.style.top = Math.round(y) + 'px';
+    // v2.51.4 — x يمكن أن يكون سالبًا في العالم: عند الحافة نزحزح الأصل لليسار بدل المنع.
+    const worldX = x + worldOriginX;
+    let shifted = false;
+    if (x < EDGE_PAD) {
+      const shift = EDGE_PAD - x;
+      worldOriginX -= shift;
+      x = EDGE_PAD;
+      shifted = true;
+    }
     const n = byId(drag.id);
-    if (n) { n.pos_x = Math.round(x); n.pos_y = Math.round(y); }
+    if (n) { n.pos_x = Math.round(worldX); n.pos_y = Math.round(y); }
+    if (shifted) refreshCardPositions();
+    else {
+      drag.card.style.left = Math.round(x) + 'px';
+      drag.card.style.top = Math.round(y) + 'px';
+    }
     fitCanvasToContent(true);   // v2.51.2 — تكبير اللوحة أثناء السحب بلا حد أقصى
     drawLinks();
     markDirty();
@@ -373,8 +396,8 @@
   function firstFreeSpot() {
     const W = LOC_W + 40, H = 240;
     // في الواجهة العربية واللوحة (2800px)، أقصى اليمين يبدأ بالقرب من 2400px
-    // v2.51.2 — لو اللوحة اتوسّعت بسبب بطاقات أبعد، نضيف عند حافتها الحقيقية.
-    const rightX = boardW - LOC_W - 60; // 2800 - 320 - 60 = 2420px
+    // v2.51.4 — الحافة اليمنى في العالم تفضل ثابتة مهما توسّع الأصل لليسار.
+    const rightX = boardW - LOC_W - 60 + worldOriginX; // 2800 - 320 - 60 = 2420px
     const taken = placed().map((n) => ({ x: n.pos_x || 0, y: n.pos_y || 0 }));
     
     // نبحث عن أول صف عمودي فاضي في أقصى اليمين من الأعلى للأسفل
@@ -567,10 +590,12 @@
   // growOnly=true أثناء السحب: لا نُصغّر اللوحة تحت المؤشر لو رجعت البطاقة.
   function fitCanvasToContent(growOnly = false) {
     const box = contentBox();
-    let w = CANVAS_W, h = CANVAS_H;
+    // v2.51.4 — العرض يحسب من العالم: الحافة اليمنى تفضل ثابتة، والأصل يمتد يسارًا.
+    let w = CANVAS_W - worldOriginX;
+    let h = CANVAS_H;
     if (box) {
-      w = Math.max(w, Math.ceil(box.maxX) + 240);
-      h = Math.max(h, Math.ceil(box.maxY) + 240);
+      w = Math.max(w, Math.ceil(box.maxX) + EDGE_PAD);
+      h = Math.max(h, Math.ceil(box.maxY) + EDGE_PAD);
     }
     if (growOnly) { w = Math.max(w, boardW); h = Math.max(h, boardH); }
     boardW = w;
@@ -582,6 +607,16 @@
       svg.style.height = h + 'px';
       svg.setAttribute('width', w);
       svg.setAttribute('height', h);
+    }
+  }
+
+  // v2.51.4 — بعد تحريك الأصل لليسار نعيد حساب left لكل البطاقات (العالم لم يتغيّر).
+  function refreshCardPositions() {
+    for (const c of canvas.querySelectorAll('.t-card')) {
+      const n = byId(c.dataset.id);
+      if (!n || n.pos_x == null) continue;
+      c.style.left = Math.round(domX(n)) + 'px';
+      c.style.top = Math.round(domY(n)) + 'px';
     }
   }
 

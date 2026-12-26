@@ -26,6 +26,8 @@
   let statusFilter = 'all'; // 'all', 'down', 'up'
   let currentView = 'all';   // 'all', 'hero', 'map', 'grid', 'draw'
   let mapZoomLevel = 1.0;
+  // v2.51.4 — أصل أفقي مشترك مع لوحة التحكم: يسمح بمواضع سالبة (سحب لليسار) في NOC.
+  let drawOriginX = 0;
   // v2.51.0 — أول ما يُفتح تبويب «التخطيط المرسوم» نمركز الكاميرا على الرسم نفسه
   // (كان يفتح على أقصى اليمين فيظهر فراغ إذا كان الرسم على يسار اللوحة).
   let drawCenterPending = false;
@@ -441,7 +443,8 @@ let nocAlertScreenEnabled = true;   // v2.29.1 — مفتاح غطاء الإن�
     const inner = document.getElementById('map-board-inner');
     const svg = document.getElementById('map-svg-links');
     const box = drawBoardBox();
-    let w = B.CANVAS_W || 2800, h = B.CANVAS_H || 1450;
+    // v2.51.4 — العرض يحسب من العالم: الحافة اليمنى ثابتة والأصل يمتد يسارًا.
+    let w = (B.CANVAS_W || 2800) - drawOriginX, h = B.CANVAS_H || 1450;
     if (box) {
       w = Math.max(w, Math.ceil(box.maxX) + 240);
       h = Math.max(h, Math.ceil(box.maxY) + 240);
@@ -1333,6 +1336,11 @@ let nocAlertScreenEnabled = true;   // v2.29.1 — مفتاح غطاء الإن�
       }
     }
 
+    // v2.51.4 — نفس قاعدة لوحة التحكم: الأصل يمتد لليسار فوق أدنى موضع محفوظ.
+    let minWorldX = 0;
+    for (const p of posMap.values()) minWorldX = Math.min(minWorldX, p.x);
+    drawOriginX = Math.min(0, minWorldX - (B.BOARD_EDGE_PAD || 240));
+
     // SVG Connection Lines (Parent Location -> Child Location)
     let linesSvg = '';
     for (const loc of allLocations) {
@@ -1345,8 +1353,8 @@ let nocAlertScreenEnabled = true;   // v2.29.1 — مفتاح غطاء الإن�
       if (childPos && parentPos) {
         // v2.51.0 — نفس نقطة ارتكاز لوحة التحكم: منتصف بطاقة الموقع (LOC_W/2) ومنتصف ترويسةها
         // (LOC_HEAD_H) — كانت 165/20 و165/40 فتظهر الوصلات في موضع مختلف بين الشاشتين.
-        const ax = childPos.x + LOC_W / 2, ay = childPos.y + LOC_HEAD_H;
-        const bx = parentPos.x + LOC_W / 2, by = parentPos.y + LOC_HEAD_H;
+        const ax = (childPos.x - drawOriginX) + LOC_W / 2, ay = childPos.y + LOC_HEAD_H;
+        const bx = (parentPos.x - drawOriginX) + LOC_W / 2, by = parentPos.y + LOC_HEAD_H;
 
         // Smooth cubic bezier or clean line
         const midY = (ay + by) / 2;
@@ -1414,7 +1422,7 @@ let nocAlertScreenEnabled = true;   // v2.29.1 — مفتاح غطاء الإن�
         : `${T('frag.internet_gateway', 'مدخل إنترنت')} (${T('frag.root', 'جذر')})`;
 
       cardsHtml += `
-        <div class="mv-card loc ${borderCls}" style="left:${pos.x}px; top:${pos.y}px">
+        <div class="mv-card loc ${borderCls}" style="left:${pos.x - drawOriginX}px; top:${pos.y}px">
           <div class="mv-head">
             <span class="mv-nm">${esc(loc.name)}</span>
             <span class="mv-count">🟢 ${upCount} · 🔴 ${downCount}</span>
