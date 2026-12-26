@@ -9,9 +9,15 @@
   let nodes = [];       // {id, name, ip, status, parent_id, pos_x, pos_y, device_type_name}
   let drag = null;
   let dirty = false;
-  const CANVAS_W = 2800, CANVAS_H = 1450;
-  const CARD_W = 210, CARD_H = 74;
-  const LOC_W = 320, LOC_HEAD_H = 17;
+  // v2.51.0 — نفس أرقام لوحة NOC من ملف nm-board-metrics.js (مصدر واحد للشاشتين).
+  const B = window.NM_BOARD || {};
+  const CANVAS_W = B.CANVAS_W || 2800, CANVAS_H = B.CANVAS_H || 1450;
+  const CARD_W = B.CARD_W || 210, CARD_H = B.CARD_H || 74;
+  const LOC_W = B.LOC_W || 320, LOC_HEAD_H = B.LOC_HEAD_H || 17;
+  const FIT_PADDING = B.FIT_PADDING || 100;
+  const ZOOM_MIN = B.ZOOM_MIN || 0.35;
+  const ZOOM_MAX = B.ZOOM_MAX || 1.8;
+  const FIT_MAX = B.FIT_MAX || 1.0;
   let zoomLevel = 1.0;
 
 
@@ -399,7 +405,7 @@
     if (ok) {
       renderCanvas();
       showToast(T('s2j.the_building_was_added_to_the_board_drag_it', T('s2j.the_building_was_added_to_the_board_drag_it', T('s2j.the_building_was_added_to_the_board_drag_it', T('s2j.the_building_was_added_to_the_board_drag_it', T('s2j.the_building_was_added_to_the_board_drag_it', T('s2j.the_building_was_added_to_the_board_drag_it', T('s2j.the_building_was_added_to_the_board_drag_it', T('s2j.the_building_was_added_to_the_board_drag_it', T('s2j.the_building_was_added_to_the_board_drag_it', T('s2j.the_building_was_added_to_the_board_drag_it', '✅ تم إضافة المبنى إلى اللوحة — يمكنك سحبه ثم 💾 حفظ التخطيط')))))))))), { type: 'success' });
-      setTimeout(() => centerOnNodes(true), 50);
+      setTimeout(() => centerOnNodes(), 50);
     }
     addLocSel.value = '';
   });
@@ -535,28 +541,39 @@
     return ipm ? parseInt(ipm[1], 10) : 999999;
   }
 
+  // ── صندوق المحتوى الفعلي على اللوحة (بطاقات المواقع المرسومة) ──
+  // v2.51.0 — نقيس البطاقات نفسها كما تفعل NOC، لا تقديرًا ثابتًا (+200/+250)
+  // حتى تخرج «ملاءمة الشاشة» والتمركز بنفس النتيجة في الشاشتين.
+  function contentBox() {
+    const cards = [...canvas.querySelectorAll('.t-card.maploc')];
+    if (!cards.length) return null;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const c of cards) {
+      const x = parseFloat(c.style.left) || 0;
+      const y = parseFloat(c.style.top) || 0;
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x + c.offsetWidth);
+      minY = Math.min(minY, y);
+      maxY = Math.max(maxY, y + c.offsetHeight);
+    }
+    return { minX, maxX, minY, maxY };
+  }
+
   // ── التمركز حول البطاقات في منتصف مجال الرؤية ──
-  function centerOnNodes(smooth = false) {
-    const pl = placed().filter((n) => n.type === 'location');
-    if (!pl.length) return;
+  // v2.51.0 — يراعي RTL (scrollLeft سالب في Chromium) ومقياس التكبير مع أصل التحويل 100% 0،
+  // بنفس دوال nm-board-metrics.js المستخدمة في NOC.
+  function centerOnNodes() {
     const wrap = canvas.closest('.topo-canvas-wrap');
     if (!wrap || wrap.clientWidth === 0) return;
-    const minX = Math.min(...pl.map((n) => n.pos_x || 0));
-    const maxX = Math.max(...pl.map((n) => (n.pos_x || 0) + LOC_W));
-    const minY = Math.min(...pl.map((n) => n.pos_y || 0));
-    const maxY = Math.max(...pl.map((n) => (n.pos_y || 0) + 200));
-
-    const centerX = (minX + maxX) / 2;
-    const centerY = (minY + maxY) / 2;
-    const targetX = Math.max(0, centerX - wrap.clientWidth / 2);
-    const targetY = Math.max(0, centerY - wrap.clientHeight / 2);
-
-    if (smooth && typeof wrap.scrollTo === 'function') {
-      wrap.scrollTo({ left: targetX, top: targetY, behavior: 'smooth' });
-    } else {
-      wrap.scrollLeft = targetX;
-      wrap.scrollTop = targetY;
-    }
+    const box = contentBox();
+    if (!box) return;
+    const c = window.nmBoardContentCenter
+      ? window.nmBoardContentCenter(box, zoomLevel, CANVAS_W)
+      : { fromRight: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 };
+    const cx = c.fromRight - wrap.clientWidth / 2;
+    const cy = c.y - wrap.clientHeight / 2;
+    if (window.nmBoardScrollTo) window.nmBoardScrollTo(wrap, cx, cy);
+    else { wrap.scrollLeft = -cx; wrap.scrollTop = Math.max(0, cy); }
   }
 
   // ── أزرار التكبير والملاءمة للشاشة (Zoom & Fit) ──
@@ -569,24 +586,21 @@
   const zoomResetBtn = document.getElementById('topo-zoom-reset');
   const zoomFitBtn = document.getElementById('topo-zoom-fit');
 
-  if (zoomInBtn) zoomInBtn.addEventListener('click', () => { zoomLevel = Math.min(1.8, zoomLevel + 0.15); applyZoom(); });
-  if (zoomOutBtn) zoomOutBtn.addEventListener('click', () => { zoomLevel = Math.max(0.35, zoomLevel - 0.15); applyZoom(); });
-  if (zoomResetBtn) zoomResetBtn.addEventListener('click', () => { zoomLevel = 1.0; applyZoom(); centerOnNodes(true); });
+  // v2.51.0 — بعد أي تغيير للمقياس نرجّع الرسم لمنتصف الشاشة (نفس سلوك NOC).
+  if (zoomInBtn) zoomInBtn.addEventListener('click', () => { zoomLevel = Math.min(ZOOM_MAX, zoomLevel + 0.15); applyZoom(); centerOnNodes(); });
+  if (zoomOutBtn) zoomOutBtn.addEventListener('click', () => { zoomLevel = Math.max(ZOOM_MIN, zoomLevel - 0.15); applyZoom(); centerOnNodes(); });
+  if (zoomResetBtn) zoomResetBtn.addEventListener('click', () => { zoomLevel = 1.0; applyZoom(); centerOnNodes(); });
   if (zoomFitBtn) zoomFitBtn.addEventListener('click', () => {
     const wrap = canvas.closest('.topo-canvas-wrap');
-    const pl = placed().filter((n) => n.type === 'location');
-    if (wrap && pl.length) {
-      const minX = Math.min(...pl.map((n) => n.pos_x || 0));
-      const maxX = Math.max(...pl.map((n) => (n.pos_x || 0) + LOC_W));
-      const minY = Math.min(...pl.map((n) => n.pos_y || 0));
-      const maxY = Math.max(...pl.map((n) => (n.pos_y || 0) + 250));
-      const contentW = Math.max(400, (maxX - minX) + 100);
-      const contentH = Math.max(300, (maxY - minY) + 100);
+    const box = contentBox();
+    if (wrap && box) {
+      const contentW = Math.max(400, (box.maxX - box.minX) + FIT_PADDING);
+      const contentH = Math.max(300, (box.maxY - box.minY) + FIT_PADDING);
       const scaleX = wrap.clientWidth / contentW;
       const scaleH = wrap.clientHeight / contentH;
-      zoomLevel = Math.max(0.35, Math.min(1.0, Math.min(scaleX, scaleH)));
+      zoomLevel = Math.max(ZOOM_MIN, Math.min(FIT_MAX, Math.min(scaleX, scaleH)));
       applyZoom();
-      centerOnNodes(true);
+      centerOnNodes();
     }
   });
 
@@ -596,7 +610,7 @@
     tabBtn.addEventListener('click', () => {
       setTimeout(() => {
         loadAll();
-        setTimeout(() => centerOnNodes(true), 120);
+        setTimeout(() => centerOnNodes(), 120);
       }, 50);
     });
   }

@@ -3,6 +3,17 @@
 (function() {
   'use strict';
 
+  // أبعاد لوحة الرسم المشتركة مع لوحة التحكم (وضع الرسم) — من nm-board-metrics.js.
+  // أي رقم هنا يُقرأ من مصدر واحد حتى لا يختلف شكل التخطيط بين شاشة التعديل وشاشة العرض.
+  const B = window.NM_BOARD || {};
+  const BOARD_W = B.CANVAS_W || 2800;
+  const LOC_W = B.LOC_W || 320;
+  const LOC_HEAD_H = B.LOC_HEAD_H || 17;
+  const FIT_PADDING = B.FIT_PADDING || 100;
+  const ZOOM_MIN = B.ZOOM_MIN || 0.35;
+  const ZOOM_MAX = B.ZOOM_MAX || 1.8;
+  const FIT_MAX = B.FIT_MAX || 1.0;
+
   // ── State Variables ──
   let rawTopology = [];
   let allDevices = [];
@@ -15,6 +26,9 @@
   let statusFilter = 'all'; // 'all', 'down', 'up'
   let currentView = 'all';   // 'all', 'hero', 'map', 'grid', 'draw'
   let mapZoomLevel = 1.0;
+  // v2.51.0 — أول ما يُفتح تبويب «التخطيط المرسوم» نمركز الكاميرا على الرسم نفسه
+  // (كان يفتح على أقصى اليمين فيظهر فراغ إذا كان الرسم على يسار اللوحة).
+  let drawCenterPending = false;
   // v2.8.6 — مفاتيح حفظ حالة العرض (التبويب المختار + مقياس «التخطيط المرسوم»)
   // حتى يبقيا كما هما بعد إعادة تحميل الصفحة (كانا في الذاكرة فقط ⇒ العودة لأوّل شاشة).
   const VIEW_STORAGE_KEY = 'nm.nocView';
@@ -34,7 +48,7 @@
   let previousDownIds = new Set();
   let audioCtx = null;
 
-  // ── Smart Default Layout Coordinates for Locations (Width: 330px per card) ──
+  // ── Smart Default Layout Coordinates for Locations (card width = LOC_W = 320px) ──
   // If a location has pos_x/pos_y saved in DB, saved coords are used 100%.
   // If pos_x is null, these carefully planned non-overlapping positions are used.
   const DEFAULT_LOC_POS = {
@@ -319,6 +333,18 @@ let nocAlertScreenEnabled = true;   // v2.29.1 — مفتاح غطاء الإن�
     catSec.style.display  = (mode === 'grid' || mode === 'split') ? 'block' : 'none';
     // v2.8.6 — «التخطيط المرسوم» يُعرض عند اختياره فقط (لا يزدحم به «عرض شامل»).
     if (drawSec) drawSec.style.display = (mode === 'draw') ? 'block' : 'none';
+    // v2.51.0 — عند فتح التبويب نطلب تمركزًا واحدًا على الرسم بعد أول رسم للبطاقات.
+    if (mode === 'draw') {
+      drawCenterPending = true;
+      // لو البطاقات موجودة بالفعل (رجوع للتبويب بعد تحديث سابق) نمركز فورًا بدل انتظار SSE.
+      requestAnimationFrame(() => {
+        if (!drawCenterPending) return;
+        if (document.querySelectorAll('#map-cards-container .mv-card.loc').length) {
+          drawCenterPending = false;
+          centerDrawBoard();
+        }
+      });
+    }
     // v2.11.6 — أدوات الفلترة تظهر فقط في الشاشات التي تعمل فيها فعلًا.
     applyFilterBarVisibility(mode);
   };
@@ -362,58 +388,73 @@ let nocAlertScreenEnabled = true;   // v2.29.1 — مفتاح غطاء الإن�
   };
 
   // ── Map Zoom Controls ──
+  // v2.51.0 — نفس مدى التكبير في لوحة التحكم، وبعد كل تغيير نرجّع الرسم لمنتصف الشاشة
+  // (بدل تثبيته على الحافة اليمنى) حتى تكون الشاشتان بنفس السلوك.
   window.zoomMap = function(delta) {
-    mapZoomLevel = Math.max(0.4, Math.min(1.8, mapZoomLevel + delta));
+    mapZoomLevel = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, mapZoomLevel + delta));
     applyMapTransform();
-    anchorBoardToRight();   // v2.8.6 — الرسم يفضل على اليمين بعد أي تغيير للمقياس.
+    centerDrawBoard();
   };
 
   window.resetMapZoom = function() {
     mapZoomLevel = 1.0;
     applyMapTransform();
-    anchorBoardToRight();   // v2.8.6 — نعود لبداية اللوحة (أعلى-يمين) بدل بقاء التمرير حيث كان.
+    centerDrawBoard();
   };
 
-  // v2.8.6 — «ملاءمة الشاشة»: تقيس **الرسم المرسوم فعليًّا** (لا عرض اللوحة 2800) وتثبّته على
-  // يمين اللوحة (بداية RTL) — بدل أن يتقلّص الرسم لليسار ويظهر في الوسط مع فراغ يمين.
+  // v2.51.0 — «ملاءمة الشاشة» بنفس معادلة لوحة التحكم: هامش FIT_PADDING وأقصى 100%،
+  // ثم تمركز الرسم في منتصف اللوحة بدل تثبيته على اليمين.
   window.fitMapToScreen = function() {
     const wrap = document.getElementById('map-wrapper');
     if (!wrap) return;
-    const cards = [...document.querySelectorAll('#map-cards-container .mv-card.loc')];
-    let zoom = 1.1;
-    if (cards.length) {
-      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-      for (const c of cards) {
-        const x = parseFloat(c.style.left) || 0;
-        const y = parseFloat(c.style.top) || 0;
-        minX = Math.min(minX, x);
-        maxX = Math.max(maxX, x + c.offsetWidth);
-        minY = Math.min(minY, y);
-        maxY = Math.max(maxY, y + c.offsetHeight);
-      }
-      const contentW = Math.max(400, (maxX - minX) + 60);
-      const contentH = Math.max(300, (maxY - minY) + 60);
+    const box = drawBoardBox();
+    let zoom = 1.0;
+    if (box) {
+      const contentW = Math.max(400, (box.maxX - box.minX) + FIT_PADDING);
+      const contentH = Math.max(300, (box.maxY - box.minY) + FIT_PADDING);
       zoom = Math.min(wrap.clientWidth / contentW, wrap.clientHeight / contentH);
     }
-    mapZoomLevel = Math.max(0.4, Math.min(1.1, zoom));
+    mapZoomLevel = Math.max(ZOOM_MIN, Math.min(FIT_MAX, zoom));
     applyMapTransform();
-    anchorBoardToRight();
+    centerDrawBoard();
   };
+
+  // صندوق بطاقات «التخطيط المرسوم» بالإحداثيات الأصلية (قبل transform).
+  function drawBoardBox() {
+    const cards = [...document.querySelectorAll('#map-cards-container .mv-card.loc')];
+    if (!cards.length) return null;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const c of cards) {
+      const x = parseFloat(c.style.left) || 0;
+      const y = parseFloat(c.style.top) || 0;
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x + c.offsetWidth);
+      minY = Math.min(minY, y);
+      maxY = Math.max(maxY, y + c.offsetHeight);
+    }
+    return { minX, maxX, minY, maxY };
+  }
+
+  // v2.51.0 — تمركز الرسم في منتصف اللوحة، مع مراعاة RTL وأصل التحويل 100% 0
+  // (نفس دوال nm-board-metrics.js المشتركة مع لوحة التحكم).
+  function centerDrawBoard() {
+    const wrap = document.getElementById('map-wrapper');
+    const box = drawBoardBox();
+    if (!wrap || !box) return;
+    const c = window.nmBoardContentCenter
+      ? window.nmBoardContentCenter(box, mapZoomLevel, BOARD_W)
+      : { fromRight: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 };
+    const cx = c.fromRight - wrap.clientWidth / 2;
+    const cy = c.y - wrap.clientHeight / 2;
+    if (window.nmBoardScrollTo) window.nmBoardScrollTo(wrap, cx, cy);
+    else { wrap.scrollLeft = -cx; wrap.scrollTop = Math.max(0, cy); }
+  }
 
   function applyMapTransform() {
     const inner = document.getElementById('map-board-inner');
     if (inner) inner.style.transform = `scale(${mapZoomLevel})`;
     // v2.8.6 — نحفظ مقياس «التخطيط المرسوم» حتى يبقى بعد إعادة التحميل.
     try { localStorage.setItem(ZOOM_STORAGE_KEY, String(mapZoomLevel)); } catch (e) {}
-  }
-
-  // v2.8.6 — تثبيت العرض على بداية اللوحة: أعلى-يمين (بداية RTL).
-  // ملاحظة: حسب CSSOM، قيمة scrollLeft = 0 تعني «بداية المحور المضمّن» = الحافة اليمنى في RTL.
-  function anchorBoardToRight() {
-    const wrap = document.getElementById('map-wrapper');
-    if (!wrap) return;
-    wrap.scrollLeft = 0;
-    wrap.scrollTop = 0;
   }
 
   // ── Flatten Topology Tree ──
@@ -1281,8 +1322,10 @@ let nocAlertScreenEnabled = true;   // v2.29.1 — مفتاح غطاء الإن�
       const parentPos = posMap.get(pid);
 
       if (childPos && parentPos) {
-        const ax = childPos.x + 165, ay = childPos.y + 20;
-        const bx = parentPos.x + 165, by = parentPos.y + 40;
+        // v2.51.0 — نفس نقطة ارتكاز لوحة التحكم: منتصف بطاقة الموقع (LOC_W/2) ومنتصف ترويسةها
+        // (LOC_HEAD_H) — كانت 165/20 و165/40 فتظهر الوصلات في موضع مختلف بين الشاشتين.
+        const ax = childPos.x + LOC_W / 2, ay = childPos.y + LOC_HEAD_H;
+        const bx = parentPos.x + LOC_W / 2, by = parentPos.y + LOC_HEAD_H;
 
         // Smooth cubic bezier or clean line
         const midY = (ay + by) / 2;
@@ -1342,6 +1385,12 @@ let nocAlertScreenEnabled = true;   // v2.29.1 — مفتاح غطاء الإن�
       }).join('');
 
       const kindName = KIND_LABELS[loc.kind] || T('nocview.location', '📍 موقع');
+      // v2.51.0 — سطر «متصل عبر» للقراءة فقط: نفس سطر بطاقة لوحة التحكم (بلا قائمة تعديل)
+      // حتى يتساوى ارتفاع البطاقتين مهما كان عدد الأجهزة.
+      const parentLoc = loc.parent_id ? locById.get(Number(loc.parent_id)) : null;
+      const parentName = parentLoc
+        ? parentLoc.name
+        : `${T('frag.internet_gateway', 'مدخل إنترنت')} (${T('frag.root', 'جذر')})`;
 
       cardsHtml += `
         <div class="mv-card loc ${borderCls}" style="left:${pos.x}px; top:${pos.y}px">
@@ -1352,6 +1401,10 @@ let nocAlertScreenEnabled = true;   // v2.29.1 — مفتاح غطاء الإن�
           <div class="mv-subhead">
             <span>${kindName}</span>
             <span>${directDevices.length} ${T('tail.devices', ' جهاز')}</span>
+          </div>
+          <div class="mv-parent-row">
+            <span class="mv-parent-lbl">${T('topo.connectsVia', 'متصل عبر: ')}</span>
+            <span class="mv-parent-val" title="${esc(parentName)}">${esc(parentName)}</span>
           </div>
           ${directDevices.length ? `<div class="mv-inner">${rowsHtml}</div>` : `<div class="mv-empty">${T('nocview.structural', 'مبنى تنظيمي — لا أجهزة مباشرة')}</div>`}
         </div>
@@ -1365,6 +1418,12 @@ let nocAlertScreenEnabled = true;   // v2.29.1 — مفتاح غطاء الإن�
     if (note) note.hidden = renderedLocs > 0;
     cardsContainer.innerHTML = cardsHtml;
     bindDrawBoardEvents();
+    // v2.51.0 — تمركز واحد عند فتح التبويب (لا نُعيد التمركز مع كل تحديث حيّ).
+    // لا نستهلك الطلب إلا بعد وجود بطاقات فعلية — قد يصل أول رسم قبل وصول البيانات.
+    if (drawCenterPending && renderedLocs > 0) {
+      drawCenterPending = false;
+      requestAnimationFrame(centerDrawBoard);
+    }
   }
 
   // v2.8.8 — نقر جهاز داخل «التخطيط المرسوم» يفتح **نفس** نافذة التفاصيل (كما في «خريطة المباني»):
@@ -1765,7 +1824,7 @@ let nocAlertScreenEnabled = true;   // v2.29.1 — مفتاح غطاء الإن�
     let savedZoom = 1.0;
     try { savedZoom = parseFloat(localStorage.getItem(ZOOM_STORAGE_KEY)); } catch (e) {}
     if (isFinite(savedZoom) && savedZoom > 0) {
-      mapZoomLevel = Math.max(0.4, Math.min(1.8, savedZoom));
+      mapZoomLevel = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, savedZoom));
       applyMapTransform();
     }
   })();

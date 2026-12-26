@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title data-i18n="topbar.dashboard">لوحة التحكم</title>
   <link rel="stylesheet" href="../css/style.css" />
-  <link rel="stylesheet" href="../css/ui.css?v=2.50.7" />
+  <link rel="stylesheet" href="../css/ui.css?v=2.51.0" />
   <script>/* ضبط اللغة قبل أول رسم (بلا وميض إنجليزي في الوضع العربي) — نفس نمط سكربت الوضع الليلي */
   try { if (localStorage.getItem('nm.lang') === 'ar') { document.documentElement.lang = 'ar'; document.documentElement.dir = 'rtl'; } } catch (e) {}</script>
 </head>
@@ -1554,6 +1554,8 @@
   <script src="../js/admin-devices.js"></script>
   <!-- MON-02 — إدارة الخدمات المراقَبة (تُستدعى من نافذة تعديل الجهاز) -->
   <script src="../js/admin-services.js"></script>
+  <!-- أبعاد لوحة الرسم المشتركة مع شاشة NOC (التخطيط المرسوم) — ملف واحد يمنع اختلاف الشاشتين -->
+  <script src="../js/nm-board-metrics.js"></script>
   <script src="../js/admin-topology.js"></script>
   <script src="../js/admin-topology-view.js"></script>
   <script src="../js/admin-locations-types.js"></script>

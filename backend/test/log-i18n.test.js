@@ -224,7 +224,6 @@ test('T-log-i18n: رسائل الإرسال الحقيقية تُترجم للإ
     '🔴 Device down: ' + AR_NAME,
     'Type: ' + AR_TYPE,
     'Location: ' + AR_LOC,
-    'Time: 1',                                  // طابع زمني لاتيني لا عربي
     '🟢 Device back online: ' + AR_NAME,
     'Downtime: 3 minutes',
     '⛔ Service down: ' + AR_SVC,
@@ -248,6 +247,10 @@ test('T-log-i18n: رسائل الإرسال الحقيقية تُترجم للإ
   for (const phrase of expected) {
     assert.ok(all.includes(phrase), `العبارة المترجمة مفقودة: ${JSON.stringify(phrase)}`);
   }
+  // الطابع الزمني: أرقام لاتينية كاملة + AM/PM — مهما كانت ساعة التشغيل.
+  // (كان «Time: 1» يفشل خارج ساعات ١ و١٠–١٢ لأن صيغة 12 ساعة قد تبدأ بـ ٢…٩.)
+  assert.match(all, /Time: \d{1,2}\/\d{1,2}\/\d{4}, \d{1,2}:\d{2}:\d{2} (AM|PM)/,
+    'الطابع الزمني لم يُترجم إلى صيغة لاتينية كاملة');
   // وسوم تلجرام (<b>/<code>) لا تظهر في العرض — لا في العربية ولا في الإنجليزية.
   assert.ok(!/<\/?(b|code)>/.test(all), 'وسوم تلگرام ما زالت ظاهرة في السجل');
 });

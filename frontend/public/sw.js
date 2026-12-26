@@ -1,12 +1,14 @@
 // sw.js: Service Worker — يدعم تثبيت PWA + استقبال إشعارات FCM Push + كاش وقت التشغيل (v2.13.6).
 // تاريخ الاسم مهم: يُترك كما هو، وترقيته (v2→v3…) مع كل تغيير بنيوي في الملفات المُسبقة
 // هو ما يجبر العملاء على التخلص من الكاش القديم عند activate.
-const CACHE_NAME = 'network-monitor-v35'; // Purge older caches that could contain private documents.
+const CACHE_NAME = 'network-monitor-v36'; // Purge older caches that could contain private documents.
 const PRECACHE_URLS = [
   '/', '/index.html', '/css/style.css', '/css/ui.css', '/manifest.json',
   '/js/nm-format.js', '/js/nm-i18n.js', '/js/nm-i18n-en.js', '/js/nm-lang.js',
   '/js/public-dashboard.js', '/js/charts.js', '/js/public-speedtest.js',
   '/css/noc.css', '/js/noc.js',
+  // v2.51.0 — أبعاد لوحة الرسم المشتركة (وضع الرسم + NOC) — يجب أن تكون متاحة قبل الصفحة.
+  '/js/nm-board-metrics.js',
 ];
 
 // v2.27.3 — أصل ديناميكي (js/css) يُجرَّب من الشبكة أولًا ثم الكاش احتياطًا: بعد أي
