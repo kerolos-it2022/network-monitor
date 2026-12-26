@@ -6,7 +6,7 @@
 <title data-i18n="tail.noc_network_operations_centre">NOC — مركز مراقبة وتتبع الشبكة</title>
 <link rel="icon" type="image/png" href="/icon-192.png">
 <link rel="stylesheet" href="css/noc.css">
-<link rel="stylesheet" href="css/ui.css?v=2.51.4">
+<link rel="stylesheet" href="css/ui.css?v=2.51.5">
 <script>
   // v2.8.5 — تطبيق الوضع النهاري قبل أول رسم (بلا وميض). التفضيل مشترك مع الصفحة العامة.
   try {
@@ -148,6 +148,8 @@
         <span class="badge" id="draw-locs-count">—</span>
         <div class="bar"></div>
         <!-- v2.11.5 — أزرار العرض في الأعلى مثل لوحة التحكم (كانت عائمة أسفل اللوحة) -->
+        <!-- v2.51.5 — إظهار/إخفاء سطر «متصل عبر» في الكروت (اختيار محفوظ لكل متصفح) -->
+        <button type="button" class="map-btn wide" id="draw-parent-toggle" title="إظهار أو إخفاء سطر «متصل عبر»" aria-pressed="true" onclick="toggleDrawParentRow()" data-i18n-attr="title:noc.parentRowToggleTitle"><span data-i18n="noc.parentRowToggle">👁 متصل عبر</span></button>
         <div class="chain-zoom-controls" role="group" aria-label="تكبير وتصغير وملاءمة اللوحة" data-i18n-attr="aria-label:tail.zoom_in_out_and_fit_the_board">
           <button type="button" class="map-btn" id="draw-zoom-in" title="تكبير" onclick="zoomMap(0.15)" data-i18n-attr="title:s2.zoom_in">+</button>
           <button type="button" class="map-btn" id="draw-zoom-out" title="تصغير" onclick="zoomMap(-0.15)" data-i18n-attr="title:s2.zoom_out">−</button>

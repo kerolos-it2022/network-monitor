@@ -34,6 +34,8 @@
   // v2.8.6 — مفاتيح حفظ حالة العرض (التبويب المختار + مقياس «التخطيط المرسوم»)
   // حتى يبقيا كما هما بعد إعادة تحميل الصفحة (كانا في الذاكرة فقط ⇒ العودة لأوّل شاشة).
   const VIEW_STORAGE_KEY = 'nm.nocView';
+  // v2.51.5 — إظهار/إخفاء سطر «متصل عبر» في كروت التخطيط المرسوم (اختيار محفوظ).
+  const PARENT_ROW_STORAGE_KEY = 'nm.nocParentRow';
 
   // v2.12.0 — حالة «التنبيه الصوتي» تُحفظ مثل التبويب والمقياس (كانت تُفقد مع كل إعادة تحميل).
   const AUDIO_STORAGE_KEY = 'nm.nocAudioAlert';
@@ -389,6 +391,20 @@ let nocAlertScreenEnabled = true;   // v2.29.1 — مفتاح غطاء الإن�
   };
 
   // ── Map Zoom Controls ──
+  // v2.51.5 — إظهار/إخفاء سطر «متصل عبر» في كروت «التخطيط المرسوم».
+  function applyDrawParentRow(show) {
+    const wrap = document.getElementById('map-wrapper');
+    const btn = document.getElementById('draw-parent-toggle');
+    if (wrap) wrap.classList.toggle('hide-parent', !show);
+    if (btn) btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+  }
+  window.toggleDrawParentRow = function() {
+    const wrap = document.getElementById('map-wrapper');
+    // لو مخفي حاليًا ⇒ نظهره؛ ولو ظاهر ⇒ نخفيه.
+    const show = wrap ? wrap.classList.contains('hide-parent') : false;
+    applyDrawParentRow(show);
+    try { localStorage.setItem(PARENT_ROW_STORAGE_KEY, show ? '1' : '0'); } catch (e) {}
+  };
   // v2.51.0 — نفس مدى التكبير في لوحة التحكم، وبعد كل تغيير نرجّع الرسم لمنتصف الشاشة
   // (بدل تثبيته على الحافة اليمنى) حتى تكون الشاشتان بنفس السلوك.
   window.zoomMap = function(delta) {
@@ -1851,6 +1867,10 @@ let nocAlertScreenEnabled = true;   // v2.29.1 — مفتاح غطاء الإن�
     // التبويبين يعود تلقائيًّا إلى «عرض شامل» بدل شاشة فارغة.
     if (['all', 'map', 'grid', 'draw'].indexOf(savedView) === -1) savedView = 'all';
     setViewMode(savedView);
+    // v2.51.5 — استرجاع اختيار إظهار سطر «متصل عبر» (افتراضيًا ظاهر).
+    let showParentRow = true;
+    try { showParentRow = localStorage.getItem(PARENT_ROW_STORAGE_KEY) !== '0'; } catch (e) {}
+    applyDrawParentRow(showParentRow);
     // v2.51.3 — لا نستعيد زومًا قديمًا: NOC يبدأ دائمًا 100% مثل لوحة التحكم
     // (كان زوم «عرض كامل» القديم 46% يعود بعد أي إعادة تحميل فيبدو التخطيط صغيرًا).
     mapZoomLevel = 1.0;

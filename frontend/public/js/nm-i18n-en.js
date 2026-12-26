@@ -87,6 +87,8 @@
     'noc.sites': '🏢 Sites & buildings',
     'noc.backbone': '🔗 Internet path & core infrastructure',
     'noc.assets': 'Device types',
+    'noc.parentRowToggle': '👁 Connects via',
+    'noc.parentRowToggleTitle': 'Show or hide the “Connects via” row on the cards',
     'noc.publicPage': '🏠 Public page',
     'noc.themeDark': '🌙 Dark mode',
     'noc.themeLight': '☀️ Light mode',

@@ -92,6 +92,8 @@
       'noc.sites': '🏢 إجمالي المواقع والمباني',
       'noc.backbone': '🔗 مسار الإنترنت والبنية التحتية الرئيسية',
       'noc.assets': 'أنواع الأجهزة',
+      'noc.parentRowToggle': '👁 متصل عبر',
+      'noc.parentRowToggleTitle': 'إظهار أو إخفاء سطر «متصل عبر» في الكروت',
       'noc.publicPage': '🏠 الصفحة العامة',
       'noc.themeDark': '🌙 وضع ليلي',
       'noc.themeLight': '☀️ وضع نهاري',

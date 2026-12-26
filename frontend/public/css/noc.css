@@ -278,6 +278,9 @@
     background: rgba(127,127,127,0.06); color: var(--mv-text); font-size: 0.95em;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
+  /* v2.51.5 — إظهار/إخفاء سطر «متصل عبر» في كروت «التخطيط المرسوم» بالاختيار. */
+  #map-wrapper.hide-parent .mv-parent-row { display: none !important; }
+  .map-btn[aria-pressed="false"] { opacity: 0.55; }
   .mv-inner {
     /* v2.51.0 — نفس حشو ومسافات قائمة أجهزة لوحة التحكم (5×8 · gap 3 · حد علوي · هامش 8). */
     padding: 6px 8px; margin-top: 8px; display: flex; flex-direction: column; gap: 3px;
