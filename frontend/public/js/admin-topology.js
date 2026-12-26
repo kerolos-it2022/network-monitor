@@ -18,6 +18,8 @@
   const ZOOM_MIN = B.ZOOM_MIN || 0.35;
   const ZOOM_MAX = B.ZOOM_MAX || 1.8;
   const FIT_MAX = B.FIT_MAX || 1.0;
+  // v2.51.2 — لوحة الرسم تتوسّع مع المحتوى: 2800×1450 حد أدنى فقط، لا حد أقصى.
+  let boardW = CANVAS_W, boardH = CANVAS_H;
   let zoomLevel = 1.0;
 
 
@@ -206,6 +208,7 @@
       + unLoc.map((n) => '<option value="' + esc(n.id) + '">' + esc(n.name) + ' — ' + esc(kindLabel(n.kind)) + '</option>').join('')
       + (unLoc.length === 0 ? `<option value="" disabled>${T('frag.all', 'كل')} ${T('frag.buildings_already_on_the_board', T('frag.buildings_already_on_the_board', 'المباني موجودة على اللوحة'))}</option>` : '');
     addLocSel.classList.remove('hidden');
+    fitCanvasToContent();
     drawLinks();
     saveBtn.classList.toggle('attention', dirty);
     dirtyEl.classList.toggle('hidden', !dirty);
@@ -221,8 +224,8 @@
   }
 
   function drawLinks() {
-    svg.setAttribute('width', CANVAS_W);
-    svg.setAttribute('height', CANVAS_H);
+    svg.setAttribute('width', boardW);
+    svg.setAttribute('height', boardH);
     let h = '';
     const nested = new Set();
     for (const n of placed()) {
@@ -286,14 +289,13 @@
     const rect = canvas.getBoundingClientRect();
     let x = (e.clientX - rect.left) / zoomLevel - drag.offX;
     let y = (e.clientY - rect.top) / zoomLevel - drag.offY;
-    const cw = drag.card.offsetWidth || LOC_W;
-    const ch = drag.card.offsetHeight || CARD_H;
-    x = Math.max(0, Math.min(x, CANVAS_W - cw));
-    y = Math.max(0, Math.min(y, CANVAS_H - ch));
+    x = Math.max(0, x);
+    y = Math.max(0, y);
     drag.card.style.left = Math.round(x) + 'px';
     drag.card.style.top = Math.round(y) + 'px';
     const n = byId(drag.id);
     if (n) { n.pos_x = Math.round(x); n.pos_y = Math.round(y); }
+    fitCanvasToContent(true);   // v2.51.2 — تكبير اللوحة أثناء السحب بلا حد أقصى
     drawLinks();
     markDirty();
   };
@@ -371,7 +373,8 @@
   function firstFreeSpot() {
     const W = LOC_W + 40, H = 240;
     // في الواجهة العربية واللوحة (2800px)، أقصى اليمين يبدأ بالقرب من 2400px
-    const rightX = CANVAS_W - LOC_W - 60; // 2800 - 320 - 60 = 2420px
+    // v2.51.2 — لو اللوحة اتوسّعت بسبب بطاقات أبعد، نضيف عند حافتها الحقيقية.
+    const rightX = boardW - LOC_W - 60; // 2800 - 320 - 60 = 2420px
     const taken = placed().map((n) => ({ x: n.pos_x || 0, y: n.pos_y || 0 }));
     
     // نبحث عن أول صف عمودي فاضي في أقصى اليمين من الأعلى للأسفل
@@ -559,6 +562,29 @@
     return { minX, maxX, minY, maxY };
   }
 
+  // v2.51.2 — «غير محدود»: عرض/ارتفاع لوحة الرسم يكبران تلقائيًا مع البطاقات.
+  // 2800×1450 حد أدنى فقط؛ أي بطاقة تُسحب أبعد توسّع اللوحة (بهامش 240px).
+  // growOnly=true أثناء السحب: لا نُصغّر اللوحة تحت المؤشر لو رجعت البطاقة.
+  function fitCanvasToContent(growOnly = false) {
+    const box = contentBox();
+    let w = CANVAS_W, h = CANVAS_H;
+    if (box) {
+      w = Math.max(w, Math.ceil(box.maxX) + 240);
+      h = Math.max(h, Math.ceil(box.maxY) + 240);
+    }
+    if (growOnly) { w = Math.max(w, boardW); h = Math.max(h, boardH); }
+    boardW = w;
+    boardH = h;
+    canvas.style.width = w + 'px';
+    canvas.style.height = h + 'px';
+    if (svg) {
+      svg.style.width = w + 'px';
+      svg.style.height = h + 'px';
+      svg.setAttribute('width', w);
+      svg.setAttribute('height', h);
+    }
+  }
+
   // ── التمركز حول البطاقات في منتصف مجال الرؤية ──
   // v2.51.0 — يراعي RTL (scrollLeft سالب في Chromium) ومقياس التكبير مع أصل التحويل 100% 0،
   // بنفس دوال nm-board-metrics.js المستخدمة في NOC.
@@ -568,7 +594,7 @@
     const box = contentBox();
     if (!box) return;
     const c = window.nmBoardContentCenter
-      ? window.nmBoardContentCenter(box, zoomLevel, CANVAS_W)
+      ? window.nmBoardContentCenter(box, zoomLevel, boardW)
       : { fromRight: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 };
     const cx = c.fromRight - wrap.clientWidth / 2;
     const cy = c.y - wrap.clientHeight / 2;

@@ -435,14 +435,38 @@ let nocAlertScreenEnabled = true;   // v2.29.1 — مفتاح غطاء الإن�
     return { minX, maxX, minY, maxY };
   }
 
+  // v2.51.2 — «غير محدود»: لوحة العرض تكبر مع بطاقاتها بدل حد 2800×1450.
+  // 2800×1450 حد أدنى فقط؛ أي موضع أبعد من ذلك يوسّع اللوحة (بهامش 240px)
+  // حتى لا تُقص البطاقات أو خطوطها في NOC.
+  function resizeDrawCanvas() {
+    const inner = document.getElementById('map-board-inner');
+    const svg = document.getElementById('map-svg-links');
+    const box = drawBoardBox();
+    let w = B.CANVAS_W || 2800, h = B.CANVAS_H || 1450;
+    if (box) {
+      w = Math.max(w, Math.ceil(box.maxX) + 240);
+      h = Math.max(h, Math.ceil(box.maxY) + 240);
+    }
+    if (inner) { inner.style.width = w + 'px'; inner.style.height = h + 'px'; }
+    if (svg) {
+      svg.style.width = w + 'px';
+      svg.style.height = h + 'px';
+      svg.setAttribute('width', w);
+      svg.setAttribute('height', h);
+    }
+    return w;
+  }
+
   // v2.51.0 — تمركز الرسم في منتصف اللوحة، مع مراعاة RTL وأصل التحويل 100% 0
   // (نفس دوال nm-board-metrics.js المشتركة مع لوحة التحكم).
   function centerDrawBoard() {
     const wrap = document.getElementById('map-wrapper');
     const box = drawBoardBox();
     if (!wrap || !box) return;
+    const inner = document.getElementById('map-board-inner');
+    const canvasW = inner ? inner.offsetWidth : BOARD_W;
     const c = window.nmBoardContentCenter
-      ? window.nmBoardContentCenter(box, mapZoomLevel, BOARD_W)
+      ? window.nmBoardContentCenter(box, mapZoomLevel, canvasW)
       : { fromRight: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 };
     const cx = c.fromRight - wrap.clientWidth / 2;
     const cy = c.y - wrap.clientHeight / 2;
@@ -1418,6 +1442,7 @@ let nocAlertScreenEnabled = true;   // v2.29.1 — مفتاح غطاء الإن�
     if (note) note.hidden = renderedLocs > 0;
     cardsContainer.innerHTML = cardsHtml;
     bindDrawBoardEvents();
+    resizeDrawCanvas();
     // v2.51.0 — تمركز واحد عند فتح التبويب (لا نُعيد التمركز مع كل تحديث حيّ).
     // لا نستهلك الطلب إلا بعد وجود بطاقات فعلية — قد يصل أول رسم قبل وصول البيانات.
     if (drawCenterPending && renderedLocs > 0) {
