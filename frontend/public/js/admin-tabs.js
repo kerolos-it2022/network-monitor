@@ -82,6 +82,10 @@ function showSection(tabId) {
     if (!s) return;
     s.classList.toggle('hidden', !target.includes(secId));
   });
+
+  // v2.51.1 — «سلسلة الشبكة» لوحة عريضة: نفس عرض لوحة «التخطيط المرسوم» في NOC.
+  // الشريط الجانبي يصير أيقونات 60px والحشو الجانبي يُلغى (CSS في style.css).
+  document.body.classList.toggle('topo-wide', tabId === 'tab-topology');
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -170,6 +174,13 @@ document.addEventListener('DOMContentLoaded', () => {
       if (sidebar && sidebar.classList.contains('open')) closeSidebarDrawer();
       else openSidebarDrawer();
     } else {
+      // v2.51.1 — إحنا في وضع «اللوحة العريضة» (سلسلة الشبكة): أول ضغطة على ☰ ترجّع
+      // حالة الشريط المحفوظة للمستخدم بدل عكسها (وإلا بقيت اللوحة عريضة بلا استجابة).
+      if (document.body.classList.contains('topo-wide')) {
+        document.body.classList.remove('topo-wide');
+        applyDesktopState(currentDesktopState());
+        return;
+      }
       const next = nextDesktopState(currentDesktopState());
       applyDesktopState(next);
       // خَزن القيمة بشكل متوافق: rail = 'collapsed' (كما v2.7.1)، open = 'open'.

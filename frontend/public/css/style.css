@@ -489,6 +489,19 @@ body.sidebar-collapsed .sidebar .tab-btn-icon { font-size: 1.25rem; }
 /* في الوَضع المَطوي على الحاسوب لا نُريد overflow-x في الـ sidebar (overflow-y auto فقط). */
 body.sidebar-collapsed .sidebar { overflow-x: hidden; }
 
+/* ═══ v2.51.1 — تبويب «سلسلة الشبكة»: لوحة الرسم بعرض شاشة NOC ═══ */
+/* الهدف: أبعاد لوحة الرسم تساوي لوحة «التخطيط المرسوم» في NOC:
+   شريط جانبي أيقونات (60px) + إلغاء الحشو الجانبي ⇒ 1220px بدل 975px على شاشة 1280.
+   الموبايل مستثنى (الشريط drawer أصلاً واللوحة بعرض الشاشة). */
+@media (min-width: 769px) {
+  body.topo-wide .sidebar { width: 60px; overflow-x: hidden; }
+  body.topo-wide .dashboard-main { margin-inline-start: 60px; padding-inline: 0.25rem; }
+  body.topo-wide .admin-topbar { margin-inline-start: 60px; }
+  body.topo-wide .sidebar .tab-btn { justify-content: center; padding-inline: 0; gap: 0; }
+  body.topo-wide .sidebar .tab-btn-label { display: none; }
+  body.topo-wide .sidebar .tab-btn-icon { font-size: 1.25rem; }
+}
+
 /* ═══ حالة hidden — للتوافق الرجعي فقط (تمّ إلغاء الإِخفاء من دورة الزرّ) ═══ */
 /* الجافا سكريبت لم يَعُد يَصل إِلى حالة hidden في الدورة (open → rail → open)،
    لكننا نُبقي هذه القواعد لِـ أي مستخدم عنده قيمة 'hidden' قديمة في localStorage:
