@@ -32,7 +32,6 @@
   // v2.8.6 — مفاتيح حفظ حالة العرض (التبويب المختار + مقياس «التخطيط المرسوم»)
   // حتى يبقيا كما هما بعد إعادة تحميل الصفحة (كانا في الذاكرة فقط ⇒ العودة لأوّل شاشة).
   const VIEW_STORAGE_KEY = 'nm.nocView';
-  const ZOOM_STORAGE_KEY = 'nm.nocZoom';
 
   // v2.12.0 — حالة «التنبيه الصوتي» تُحفظ مثل التبويب والمقياس (كانت تُفقد مع كل إعادة تحميل).
   const AUDIO_STORAGE_KEY = 'nm.nocAudioAlert';
@@ -477,8 +476,6 @@ let nocAlertScreenEnabled = true;   // v2.29.1 — مفتاح غطاء الإن�
   function applyMapTransform() {
     const inner = document.getElementById('map-board-inner');
     if (inner) inner.style.transform = `scale(${mapZoomLevel})`;
-    // v2.8.6 — نحفظ مقياس «التخطيط المرسوم» حتى يبقى بعد إعادة التحميل.
-    try { localStorage.setItem(ZOOM_STORAGE_KEY, String(mapZoomLevel)); } catch (e) {}
   }
 
   // ── Flatten Topology Tree ──
@@ -1846,12 +1843,10 @@ let nocAlertScreenEnabled = true;   // v2.29.1 — مفتاح غطاء الإن�
     // التبويبين يعود تلقائيًّا إلى «عرض شامل» بدل شاشة فارغة.
     if (['all', 'map', 'grid', 'draw'].indexOf(savedView) === -1) savedView = 'all';
     setViewMode(savedView);
-    let savedZoom = 1.0;
-    try { savedZoom = parseFloat(localStorage.getItem(ZOOM_STORAGE_KEY)); } catch (e) {}
-    if (isFinite(savedZoom) && savedZoom > 0) {
-      mapZoomLevel = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, savedZoom));
-      applyMapTransform();
-    }
+    // v2.51.3 — لا نستعيد زومًا قديمًا: NOC يبدأ دائمًا 100% مثل لوحة التحكم
+    // (كان زوم «عرض كامل» القديم 46% يعود بعد أي إعادة تحميل فيبدو التخطيط صغيرًا).
+    mapZoomLevel = 1.0;
+    applyMapTransform();
   })();
   // v2.8.6 — ربط نافذة تفاصيل الجهاز (إغلاق بزر ✕ / بالنقر خارجها / بمفتاح Escape).
   (function bindDeviceModal() {
